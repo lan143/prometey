@@ -24,7 +24,7 @@ public:
     virtual EDUtils::Nullable<bool> isHotWaterEnabled() const = 0;
     virtual EDUtils::Nullable<bool> isCentralHeatingActive() const = 0;
     virtual EDUtils::Nullable<bool> isHotWaterActive() const = 0;
-    virtual EDUtils::Nullable<uint8_t> getErrorCode() const = 0;
+    virtual EDUtils::Nullable<uint16_t> getErrorCode() const = 0;
 
     virtual bool setCentralHeatingSetPoint(float_t temperature) = 0;
     virtual bool setHotWaterSetPoint(float_t temperature) = 0;

@@ -90,6 +90,13 @@ private:
     uint64_t _lastPumpEnableTime = 0;
     uint64_t _onlineFaultCount = 0;
 
+    uint8_t _errorCodeFailStreak = 0;   // consecutive failed getErrorCode() reads
+    bool _faultInfoUnavailable = false; // published latch (streak >= 3)
+    bool _lastErrorCodeValid = false;   // for transition logging
+    uint16_t _lastErrorCode = 0;
+    uint64_t _chLagSince = 0;           // 0 = not lagging
+    bool _chLagAlarm = false;           // published latch
+
 private:
     uint64_t _prevTime = 0;
     bool _interlockOn = true;

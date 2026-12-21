@@ -16,7 +16,10 @@ bool State::operator==(State& other)
         && (*this)._isFlameActive == other._isFlameActive
         && (*this)._isCentralHeatingActive == other._isCentralHeatingActive
         && (*this)._isFault == other._isFault
-        && (*this)._modulation == other._modulation;
+        && (*this)._modulation == other._modulation
+        && (*this)._boilerErrorCode == other._boilerErrorCode
+        && (*this)._isFaultInfoUnavailable == other._isFaultInfoUnavailable
+        && (*this)._isHeatingNotReachingSetpoint == other._isHeatingNotReachingSetpoint;
 }
 
 std::string State::marshalJSON()
@@ -74,6 +77,18 @@ std::string State::marshalJSON()
 
         if (_modulation.Valid()) {
             entity[F("modulation")] = _modulation.Value();
+        }
+
+        if (_boilerErrorCode.Valid()) {
+            entity[F("boilerErrorCode")] = _boilerErrorCode.Value();
+        }
+
+        if (_isFaultInfoUnavailable.Valid()) {
+            entity[F("isFaultInfoUnavailable")] = _isFaultInfoUnavailable.Value() ? "true" : "false";
+        }
+
+        if (_isHeatingNotReachingSetpoint.Valid()) {
+            entity[F("isHeatingNotReachingSetpoint")] = _isHeatingNotReachingSetpoint.Value() ? "true" : "false";
         }
     });
 

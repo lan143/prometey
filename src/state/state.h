@@ -29,6 +29,9 @@ public:
     bool isFault() const { return _isFault.Valid() && _isFault.Value(); }
 
     void setModulation(float_t value) { _modulation.setValidValue(value); }
+    void setBoilerErrorCode(uint16_t value) { _boilerErrorCode.setValidValue(value); }
+    void changeFaultInfoUnavailable(bool value) { _isFaultInfoUnavailable.setValidValue(value); }
+    void changeHeatingNotReachingSetpoint(bool value) { _isHeatingNotReachingSetpoint.setValidValue(value); }
 
 public:
     
@@ -47,4 +50,7 @@ private:
     EDUtils::Nullable<bool> _isFault = EDUtils::Nullable<bool>(false, false);
 
     EDUtils::Nullable<float_t> _modulation = EDUtils::Nullable<float_t>(false, 0.0f);
+    EDUtils::Nullable<uint16_t> _boilerErrorCode = EDUtils::Nullable<uint16_t>(false, 0);
+    EDUtils::Nullable<bool> _isFaultInfoUnavailable = EDUtils::Nullable<bool>(false, false);
+    EDUtils::Nullable<bool> _isHeatingNotReachingSetpoint = EDUtils::Nullable<bool>(false, false);
 };

@@ -29,7 +29,7 @@ public:
     EDUtils::Nullable<bool> isHotWaterEnabled() const { return _isHotWaterEnabled; }
     EDUtils::Nullable<bool> isCentralHeatingActive() const { return _isCentralHeatingActive; }
     EDUtils::Nullable<bool> isHotWaterActive() const { return _isHotWaterActive; }
-    EDUtils::Nullable<uint8_t> getErrorCode() const;
+    EDUtils::Nullable<uint16_t> getErrorCode() const;
 
     bool setCentralHeatingSetPoint(float_t temperature);
     bool setHotWaterSetPoint(float_t temperature);

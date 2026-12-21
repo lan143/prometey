@@ -1,6 +1,7 @@
 #include <esp_log.h>
 
 #include "ectocontrol_adapter_v2.h"
+#include "log/log.h"
 
 void EctoControlAdapterV2::init(uint8_t address)
 {
@@ -119,14 +120,15 @@ EDUtils::Nullable<uint16_t> EctoControlAdapterV2::getCurrentModulation() const
     return EDUtils::Nullable<uint16_t>(true, result);
 }
 
-EDUtils::Nullable<uint8_t> EctoControlAdapterV2::getErrorCode() const
+EDUtils::Nullable<uint16_t> EctoControlAdapterV2::getErrorCode() const
 {
     auto result = _client.holdingRegisterRead(_address, 0x0023);
     if (result == -1) {
-        return EDUtils::Nullable<uint8_t>(false, 0);
+        LOGD("boiler_driver", "failed to read boiler error code. modbusError: %u", (unsigned int)_client.lastError());
+        return EDUtils::Nullable<uint16_t>(false, 0);
     }
 
-    return EDUtils::Nullable<uint8_t>(true, result);
+    return EDUtils::Nullable<uint16_t>(true, (uint16_t)result);
 }
 
 bool EctoControlAdapterV2::setCentralHeatingSetPoint(float_t temperature)

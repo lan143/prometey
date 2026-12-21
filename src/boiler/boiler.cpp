@@ -131,6 +131,40 @@ void Boiler::init(
         ->setPayloadOn("true")
         ->setPayloadOff("false");
 
+    discoveryMgr->addSensor(
+        device,
+        "Boiler error code",
+        "errorcode",
+        EDUtils::formatString("%s_errorcode_prometey", chipID)
+    )
+        ->setStateTopic(stateTopic)
+        ->setValueTemplate("{{ value_json.boilerErrorCode }}")
+        ->setSensorStateClass(EDHA::SENSOR_STATE_CLASS_MEASUREMENT);
+
+    discoveryMgr->addBinarySensor(
+        device,
+        "Boiler fault info unavailable",
+        "faultinfo",
+        EDUtils::formatString("%s_faultinfo_prometey", chipID)
+    )
+        ->setDeviceClass(EDHA::deviceClassBinarySensorProblem)
+        ->setStateTopic(stateTopic)
+        ->setValueTemplate("{{ value_json.isFaultInfoUnavailable }}")
+        ->setPayloadOn("true")
+        ->setPayloadOff("false");
+
+    discoveryMgr->addBinarySensor(
+        device,
+        "Boiler not reaching setpoint",
+        "chlag",
+        EDUtils::formatString("%s_chlag_prometey", chipID)
+    )
+        ->setDeviceClass(EDHA::deviceClassBinarySensorProblem)
+        ->setStateTopic(stateTopic)
+        ->setValueTemplate("{{ value_json.isHeatingNotReachingSetpoint }}")
+        ->setPayloadOn("true")
+        ->setPayloadOff("false");
+
     setCentralHeatingMode(_state.mode);
 }
 
@@ -195,6 +229,21 @@ void Boiler::update()
             LOGE("boiler", "boiler isnt online");
             _lastUpdateTime = esp_timer_get_time();
             _onlineFaultCount++;
+
+            _lastErrorCodeValid = false;
+            if (_errorCodeFailStreak < 255) {
+                _errorCodeFailStreak++;
+            }
+            if (_errorCodeFailStreak == 3 && !_faultInfoUnavailable) {
+                _faultInfoUnavailable = true;
+                LOGW("boiler", "boiler offline, fault state unknown");
+            }
+            _mqttStateMgr->getState().changeFaultInfoUnavailable(_faultInfoUnavailable);
+
+            _chLagSince = 0;
+            _chLagAlarm = false;
+            _mqttStateMgr->getState().changeHeatingNotReachingSetpoint(false);
+
             return;
         }
 
@@ -237,12 +286,40 @@ void Boiler::update()
 
         auto errorCode = _driver.getErrorCode();
         if (errorCode.Valid()) {
+            if (!_lastErrorCodeValid || errorCode.Value() != _lastErrorCode) {
+                if (errorCode.Value() != 0) {
+                    LOGW("boiler", "boiler error code changed: %u", errorCode.Value());
+                } else {
+                    LOGI("boiler", "boiler error code changed: %u", errorCode.Value());
+                }
+            }
+            _lastErrorCode = errorCode.Value();
+            _lastErrorCodeValid = true;
+
+            _errorCodeFailStreak = 0;
+            if (_faultInfoUnavailable) {
+                _faultInfoUnavailable = false;
+                LOGI("boiler", "boiler fault info available again");
+            }
+
+            _mqttStateMgr->getState().setBoilerErrorCode(errorCode.Value());
             _mqttStateMgr->getState().changeFault(errorCode.Value() != 0);
 
             if (errorCode.Value() != 0) {
                 setCentralHeatingMode(CentralHeatingMode::CENTRAL_HEATING_MODE_OFF);
             }
+        } else {
+            _lastErrorCodeValid = false;
+            if (_errorCodeFailStreak < 255) {
+                _errorCodeFailStreak++;
+            }
+            if (_errorCodeFailStreak == 3) {
+                _faultInfoUnavailable = true;
+                LOGW("boiler", "failed to read boiler error code repeatedly, fault state unknown");
+            }
         }
+
+        _mqttStateMgr->getState().changeFaultInfoUnavailable(_faultInfoUnavailable);
 
         auto currentModulation = _driver.getCurrentModulation();
         if (currentModulation.Valid()) {
@@ -258,6 +335,46 @@ void Boiler::update()
         if (hotWaterSetPoint.Valid()) {
             _mqttStateMgr->getState().setHotWaterSetPoint(hotWaterSetPoint.Value());
         }
+
+        const float_t lagTrigger = 15.0f;
+        const float_t lagClear = 10.0f;
+        const uint64_t lagMinTime = 1800000000ULL; // 30 min in us
+
+        auto chEnabledNullable = _driver.isCentralHeatingEnabled();
+        bool chLagEligible = chEnabledNullable.Valid() && chEnabledNullable.Value()
+            && errorCode.Valid() && errorCode.Value() == 0
+            && centralHeatingSetPoint.Valid() && currentCentralHeatingTemperature.Valid();
+
+        if (chLagEligible) {
+            float_t lagDelta = centralHeatingSetPoint.Value() - currentCentralHeatingTemperature.Value();
+            if (lagDelta > lagTrigger) {
+                if (_chLagSince == 0) {
+                    _chLagSince = esp_timer_get_time();
+                } else if (!_chLagAlarm && (esp_timer_get_time() - _chLagSince) >= lagMinTime) {
+                    _chLagAlarm = true;
+                    LOGW(
+                        "boiler",
+                        "central heating enabled but temperature lags setpoint. setPoint: %f, current: %f",
+                        centralHeatingSetPoint.Value(),
+                        currentCentralHeatingTemperature.Value()
+                    );
+                }
+            } else if (lagDelta < lagClear) {
+                if (_chLagAlarm) {
+                    LOGI("boiler", "heating temperature tracking setpoint again");
+                }
+                _chLagSince = 0;
+                _chLagAlarm = false;
+            }
+        } else {
+            if (_chLagAlarm) {
+                LOGI("boiler", "heating temperature tracking setpoint again");
+            }
+            _chLagSince = 0;
+            _chLagAlarm = false;
+        }
+
+        _mqttStateMgr->getState().changeHeatingNotReachingSetpoint(_chLagAlarm);
 
         _lastUpdateTime = esp_timer_get_time();
     }
